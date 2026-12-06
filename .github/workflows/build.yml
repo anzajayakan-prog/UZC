@@ -14,6 +14,9 @@ jobs:
     name: Build Debug + Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: UZC
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,14 +35,11 @@ jobs:
       - name: Terima lisensi Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
       - name: Periksa struktur project
         run: |
           set -e
+          pwd
+          ls -la
           for f in settings.gradle.kts build.gradle.kts gradle.properties app/build.gradle.kts \
                    app/src/main/AndroidManifest.xml app/src/main/res/drawable-nodpi/uzc_logo.png; do
             test -f "$f" || { echo "::error::File wajib tidak ditemukan: $f"; exit 1; }
@@ -49,7 +49,6 @@ jobs:
       - name: Siapkan Gradle Wrapper
         run: |
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-            echo "gradle-wrapper.jar belum ada, membuat wrapper..."
             gradle wrapper --gradle-version 8.9 --distribution-type bin
           fi
           chmod +x gradlew
@@ -68,24 +67,19 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk dist/UZC-Ultra-Zero-Cam.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk dist/UZC-Ultra-Zero-Cam-release-unsigned.apk
           ls -lh dist
-          {
-            echo "### Build UZC berhasil"
-            echo "- Debug APK: \`UZC-Ultra-Zero-Cam.apk\` (siap pasang)"
-            echo "- Release APK: \`UZC-Ultra-Zero-Cam-release-unsigned.apk\` (UNSIGNED, wajib ditandatangani sebelum distribusi resmi)"
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: UZC-Ultra-Zero-Cam-debug
-          path: dist/UZC-Ultra-Zero-Cam.apk
+          path: UZC/dist/UZC-Ultra-Zero-Cam.apk
           if-no-files-found: error
 
       - name: Upload Release APK (unsigned)
         uses: actions/upload-artifact@v4
         with:
           name: UZC-Ultra-Zero-Cam-release-unsigned
-          path: dist/UZC-Ultra-Zero-Cam-release-unsigned.apk
+          path: UZC/dist/UZC-Ultra-Zero-Cam-release-unsigned.apk
           if-no-files-found: error
 
       - name: Upload laporan jika gagal
@@ -94,6 +88,5 @@ jobs:
         with:
           name: build-reports
           path: |
-            app/build/reports
-            app/build/outputs/logs
+            UZC/app/build/reports
           if-no-files-found: ignore
