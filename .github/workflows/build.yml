@@ -1,0 +1,94 @@
+name: Build UZC APK
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Debug + Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Periksa struktur project
+        run: |
+          set -e
+          for f in settings.gradle.kts build.gradle.kts gradle.properties app/build.gradle.kts \
+                   app/src/main/AndroidManifest.xml app/src/main/res/drawable-nodpi/uzc_logo.png; do
+            test -f "$f" || { echo "::error::File wajib tidak ditemukan: $f"; exit 1; }
+          done
+          echo "Struktur project lengkap."
+
+      - name: Siapkan Gradle Wrapper
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "gradle-wrapper.jar belum ada, membuat wrapper..."
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Lint (pemeriksaan project)
+        run: ./gradlew :app:lintDebug --stacktrace
+        continue-on-error: true
+
+      - name: Build Debug + Release (unsigned)
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Siapkan artefak APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/UZC-Ultra-Zero-Cam.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/UZC-Ultra-Zero-Cam-release-unsigned.apk
+          ls -lh dist
+          {
+            echo "### Build UZC berhasil"
+            echo "- Debug APK: \`UZC-Ultra-Zero-Cam.apk\` (siap pasang)"
+            echo "- Release APK: \`UZC-Ultra-Zero-Cam-release-unsigned.apk\` (UNSIGNED, wajib ditandatangani sebelum distribusi resmi)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: UZC-Ultra-Zero-Cam-debug
+          path: dist/UZC-Ultra-Zero-Cam.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: UZC-Ultra-Zero-Cam-release-unsigned
+          path: dist/UZC-Ultra-Zero-Cam-release-unsigned.apk
+          if-no-files-found: error
+
+      - name: Upload laporan jika gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            app/build/reports
+            app/build/outputs/logs
+          if-no-files-found: ignore
