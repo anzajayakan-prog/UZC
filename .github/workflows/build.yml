@@ -36,9 +36,19 @@ jobs:
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
+          set -o pipefail
           gradle wrapper --gradle-version 8.9
           chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace 2>&1 | tee build.log
+
+      - name: Tampilkan ringkasan error
+        if: failure()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          echo "===== ERROR KOTLIN / KOMPILASI ====="
+          grep -E "^e: " build.log | sed 's#file://.*/java/com/uzc/camera/##' | head -40
+          echo "===== PENYEBAB UTAMA GRADLE ====="
+          grep -A6 "What went wrong" build.log | head -30
 
       - name: Siapkan APK
         run: |
